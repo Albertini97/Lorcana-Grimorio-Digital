@@ -171,6 +171,15 @@ body::before{
   width:24px;height:24px;border-radius:50%;border:1px solid rgba(201,168,76,0.4);
   display:flex;align-items:center;justify-content:center;background:rgba(201,168,76,0.08);
 }
+.qty-add{
+  width:26px;height:26px;border-radius:7px;border:1px solid var(--border);
+  background:rgba(201,168,76,0.12);color:var(--gold);font-size:16px;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  flex-shrink:0;font-family:'Cinzel',serif;font-weight:700;transition:all .2s;
+}
+.qty-add:hover{background:rgba(201,168,76,0.25);border-color:var(--gold-d);}
+.qty-add.in-coll{background:rgba(255,255,255,0.06);color:var(--text2);border-color:var(--border2);cursor:default;}
+.qty-add.in-coll:hover{background:rgba(255,255,255,0.06);border-color:var(--border2);color:var(--text2);}
 .rarity-gem{font-size:10px;}
 .rarity-Common{color:#666;}
 .rarity-Uncommon{color:#60A060;}
@@ -943,6 +952,9 @@ function cardHTML(c){
   const qty = collection[c.id]?.qty||0;
   const img = c.images?.full||'';
   const rarityClass = (c.rarity||'').replace(' ','-');
+  const qtyBtn = qty>0
+    ? `<span class="qty-add in-coll" onclick="event.stopPropagation();openCard('${escId(c.id)}')" title="${esc(c.name)} x${qty}">${qty}</span>`
+    : `<button class="qty-add" onclick="quickAdd('${escId(c.id)}',event)" title="Añadir a colección">+</button>`;
   return `<div class="card-item ink-${ink}${qty>0?' in-coll':''}" onclick="openCard('${escId(c.id)}')">
     <div class="card-img-wrap">
       ${img?`<img class="card-img" src="${img}" alt="${esc(c.name)}" loading="lazy" onerror="this.style.display='none';this.nextSibling.style.display='flex'">`:``}
@@ -959,9 +971,43 @@ function cardHTML(c){
           <span class="rarity-gem rarity-${rarityClass}">◆</span>
         </div>
         <div class="cost-circle">${c.cost??'?'}</div>
+        ${qtyBtn}
       </div>
     </div>
   </div>`;
+}
+
+function quickAdd(id, e){
+  if(e){ e.stopPropagation(); e.preventDefault(); }
+  const c = allCards.find(x=>x.id==id||String(x.id)===String(id));
+  if(!c) return;
+  const curr = collection[c.id]?.qty||0;
+  const newQty = curr+1;
+  collection[c.id] = {id:c.id, name:c.name, qty:newQty, ink:c.color, rarity:c.rarity, set:c.set};
+  saveStorage();
+  refreshQtyButton(c.id);
+  if(document.getElementById('tab-collection').classList.contains('active')) updateCollection();
+  toast(`${c.name} x${newQty} añadido a la colección`);
+}
+
+// Refresca el botón de cantidad de una carta en la cuadrícula (grid + colección)
+function refreshQtyButton(id){
+  const c = allCards.find(x=>x.id==id||String(x.id)===String(id));
+  if(!c) return;
+  const qty = collection[c.id]?.qty||0;
+  document.querySelectorAll('.card-item').forEach(el=>{
+    if(el.getAttribute('onclick')?.includes(escId(id))){
+      const btn = el.querySelector('.qty-add');
+      if(btn){
+        if(qty>0){
+          btn.outerHTML = `<span class="qty-add in-coll" onclick="event.stopPropagation();openCard('${escId(id)}')" title="${esc(c.name)} x${qty}">${qty}</span>`;
+        } else {
+          btn.outerHTML = `<button class="qty-add" onclick="quickAdd('${escId(id)}',event)" title="Añadir a colección">+</button>`;
+        }
+      }
+      el.classList.toggle('in-coll', qty>0);
+    }
+  });
 }
 
 function loadMore(){ renderCards(false); }
@@ -1089,13 +1135,7 @@ function changeQty(delta){
   }
   document.getElementById('m-qty').textContent = newQty;
   saveStorage();
-  // Update card-item in grid
-  document.querySelectorAll('.card-item').forEach(el=>{
-    if(el.getAttribute('onclick')?.includes(escId(currentCard.id))){
-      if(newQty>0) el.classList.add('in-coll');
-      else el.classList.remove('in-coll');
-    }
-  });
+  refreshQtyButton(currentCard.id);
   toast(newQty>0 ? `${currentCard.name} x${newQty} en colección` : `${currentCard.name} eliminado`);
 }
 
@@ -1106,9 +1146,28 @@ function addCardToDeckFromModal(){
   const deck = decks.find(d=>d.id===deckId);
   if(!deck) return;
   if(deck.cards.length>=60){ toast('El mazo ya tiene 60 cartas'); return; }
-  deck.cards.push({id:currentCard.id, name:currentCard.name, qty:1});
-  saveStorage();
-  toast(`${currentCard.name} añadido a ${deck.name}`);
+  const cardInk = currentCard.color||'';
+  const existing = deck.cards.find(c=>c.id===currentCard.id);
+  if(existing){
+    existing.qty = (existing.qty||1)+1;
+    if(deck.cards.reduce((s,c)=>s+(c.qty||1),0)>60){
+      existing.qty--;
+      toast('El mazo ya tiene 60 cartas');
+      return;
+    }
+    saveStorage();
+    toast(`${currentCard.name} x${existing.qty} en ${deck.name}`);
+  } else {
+    if(cardInk && !deck.inks.includes(cardInk) && deck.inks.length>=2){
+      toast('Mazo ya tiene 2 tintas; no se puede añadir '+cardInk);
+      return;
+    }
+    if(cardInk && !deck.inks.includes(cardInk)) deck.inks.push(cardInk);
+    deck.cards.push({id:currentCard.id, name:currentCard.name, qty:1, ink:cardInk});
+    saveStorage();
+    toast(`${currentCard.name} añadido a ${deck.name}`);
+  }
+  renderDecks();
 }
 
 // ═══════════════════════════════
@@ -1209,6 +1268,7 @@ function toggleDeckInk(el){
 function saveDeck(){
   const name = document.getElementById('deck-name-input').value.trim();
   if(!name){ toast('Escribe un nombre para el mazo'); return; }
+  if(selectedDeckInks.length>2){ toast('Máximo 2 tintas por mazo'); return; }
   decks.push({id:Date.now(),name,inks:selectedDeckInks,cards:[]});
   saveStorage();
   closeModal('deck-modal');
@@ -1264,9 +1324,18 @@ function removeDeckCard(deckId, idx, e){
   const deck = decks.find(d=>d.id===deckId);
   if(!deck) return;
   deck.cards.splice(idx,1);
+  deck.inks = recomputeDeckInks(deck);
   saveStorage();
   openDeckDetail(deckId);
   renderDecks();
+}
+
+function recomputeDeckInks(deck){
+  const inks = [];
+  (deck.cards||[]).forEach(c=>{
+    if(c.ink && !inks.includes(c.ink)) inks.push(c.ink);
+  });
+  return inks;
 }
 
 function deleteDeckConfirm(){
@@ -1441,10 +1510,15 @@ async function analyzeImage(b64){
       });
 
       if(matches.length === 1){
-        // Single match — show card directly and open modal
+        // Single match — show match button (user opens manually)
+        const matchCard = matches[0];
+        const existingQty = collection[matchCard.id]?.qty||0;
+        const addBtn = existingQty>0
+          ? `<span class="qty-add in-coll" style="width:100%;margin-top:10px;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);color:var(--text2);border-color:var(--border2);font-size:13px;cursor:default;display:flex;align-items:center;justify-content:center;gap:6px" title="Ya en colección x${existingQty}">✓ En colección x${existingQty}</span>`
+          : `<button class="qty-add" onclick="quickAddFromScan('${escId(matchCard.id)}',event)" style="width:100%;margin-top:10px;padding:8px;border-radius:8px;background:rgba(201,168,76,0.12);color:var(--gold);border:1px solid var(--gold);font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px" onmouseover="this.style.background='rgba(201,168,76,0.22)'" onmouseout="this.style.background='rgba(201,168,76,0.12)'">+ Añadir a colección</button>`;
         html += buildMatchButtons(matches);
+        html += `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px">${addBtn}</div>`;
         showScanResult(html, true);
-        setTimeout(() => openCard(matches[0].id), 300);
       } else if(matches.length > 1){
         // Multiple versions — show selector
         html += buildMatchButtons(matches);
@@ -1472,6 +1546,17 @@ async function analyzeImage(b64){
     if(st) st.style.display='none';
     showScanResult('Error de conexión: '+esc(err.message), false);
   }
+
+function quickAddFromScan(id, e){
+  if(e){ e.stopPropagation(); e.preventDefault(); }
+  quickAdd(id, e);
+  const btn = e.currentTarget;
+  if(btn){
+    const c = allCards.find(x=>x.id==id||String(x.id)===String(id));
+    const qty = collection[c.id]?.qty||0;
+    btn.outerHTML = `<span class="qty-add in-coll" style="width:100%;margin-top:10px;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);color:var(--text2);border-color:var(--border2);font-size:13px;cursor:default;display:flex;align-items:center;justify-content:center;gap:6px" title="Ya en colección x${qty}">✓ En colección x${qty}</span>`;
+  }
+  toast('Carta añadida a la colección desde el escáner');
 }
 
 function buildMatchButtons(matches){
@@ -1707,6 +1792,7 @@ function generateFallbackCards(){
 // INIT
 // ═══════════════════════════════
 loadCards();
+}
 </script>
 </body>
 </html>

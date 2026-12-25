@@ -71,7 +71,7 @@ rarity: Common|Uncommon|Rare|Super Rare|Legendary|Enchanted`;
           { inline_data: { mime_type: mediaType, data: imageBase64 } },
           { text: prompt }
         ]}],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 800 }
+        generationConfig: { temperature: 0.1, maxOutputTokens: 2000 }
       })
     }
   );
@@ -82,20 +82,18 @@ rarity: Common|Uncommon|Rare|Super Rare|Legendary|Enchanted`;
     return new Response(JSON.stringify({ error: data?.error?.message || 'Gemini API error' }), { status: geminiRes.status, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
   }
 
+  // Get FULL raw response — no slicing
   const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-
-  // Always return the raw so client can debug too
   const clean = extractJson(raw);
 
   if (!clean) {
-    return new Response(JSON.stringify({ result: null, raw: raw.slice(0, 1000) }), { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    return new Response(JSON.stringify({ result: null, raw: raw }), { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
   }
 
   try {
-    const parsed = JSON.parse(clean);
-    // Return both clean JSON and raw for debugging
-    return new Response(JSON.stringify({ result: clean, raw: raw.slice(0, 200) }), { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    JSON.parse(clean);
+    return new Response(JSON.stringify({ result: clean }), { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
   } catch (e) {
-    return new Response(JSON.stringify({ result: null, raw: raw.slice(0, 1000), cleaned: clean.slice(0, 500), error: e.message }), { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+    return new Response(JSON.stringify({ result: null, raw: raw, cleaned: clean, error: e.message }), { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
   }
 }

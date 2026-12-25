@@ -171,6 +171,15 @@ body::before{
   width:24px;height:24px;border-radius:50%;border:1px solid rgba(201,168,76,0.4);
   display:flex;align-items:center;justify-content:center;background:rgba(201,168,76,0.08);
 }
+.qty-add{
+  width:26px;height:26px;border-radius:7px;border:1px solid var(--border);
+  background:rgba(201,168,76,0.12);color:var(--gold);font-size:16px;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  flex-shrink:0;font-family:'Cinzel',serif;font-weight:700;transition:all .2s;
+}
+.qty-add:hover{background:rgba(201,168,76,0.25);border-color:var(--gold-d);}
+.qty-add.in-coll{background:rgba(255,255,255,0.06);color:var(--text2);border-color:var(--border2);cursor:default;}
+.qty-add.in-coll:hover{background:rgba(255,255,255,0.06);border-color:var(--border2);color:var(--text2);}
 .rarity-gem{font-size:10px;}
 .rarity-Common{color:#666;}
 .rarity-Uncommon{color:#60A060;}
@@ -489,45 +498,72 @@ body::before{
 
   <!-- ═══════ SCANNER VIEW ═══════ -->
   <section id="tab-scanner" class="view">
-    <div class="view-inner scanner-wrap" style="padding:14px">
+    <div class="view-inner" style="padding:14px;gap:16px">
 
-      <div class="cam-frame" id="cam-frame">
-        <video id="camera-video" autoplay playsinline muted></video>
-        <canvas id="canvas-el"></canvas>
-        <div class="cam-corners"></div>
-        <div class="cam-corner-tr"></div>
-        <div class="cam-corner-bl"></div>
-        <div class="scan-line" id="scan-line" style="display:none"></div>
-        <div class="cam-hint" id="cam-hint">Centra la carta en el marco</div>
-        <div class="analyze-overlay" id="analyze-overlay" style="display:none">
-          <div class="spinner"></div>
-          <div class="analyze-txt">ANALIZANDO CARTA...</div>
+      <!-- Preview de la imagen capturada -->
+      <div id="preview-wrap" style="display:none;width:100%;border-radius:14px;overflow:hidden;border:2px solid var(--gold-d);position:relative;">
+        <img id="preview-img" style="width:100%;display:block;max-height:340px;object-fit:contain;background:#000">
+        <button onclick="resetScanner()" style="position:absolute;top:8px;right:8px;background:rgba(13,10,22,0.85);border:1px solid var(--border2);color:var(--text2);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">✕ Nueva</button>
+      </div>
+
+      <!-- Estado inicial — botones de captura -->
+      <div id="capture-btns">
+        <!-- Botón principal: abre cámara nativa -->
+        <input type="file" id="file-cam" accept="image/*" capture="environment" onchange="handleCapture(this)" style="display:none">
+        <button onclick="document.getElementById('file-cam').click()" style="
+          width:100%;padding:22px;border-radius:14px;
+          border:2px solid var(--gold);background:rgba(201,168,76,0.08);
+          color:var(--gold);font-family:Cinzel,serif;font-size:17px;
+          letter-spacing:2px;cursor:pointer;transition:all .2s;
+          display:flex;flex-direction:column;align-items:center;gap:8px;
+        " onmouseover="this.style.background='rgba(201,168,76,0.18)'" onmouseout="this.style.background='rgba(201,168,76,0.08)'">
+          <span style="font-size:48px">📷</span>
+          FOTOGRAFIAR CARTA
+          <span style="font-size:12px;color:var(--text3);font-family:Crimson Pro,serif;letter-spacing:1px;text-transform:none">Abre la cámara del móvil</span>
+        </button>
+
+        <div style="display:flex;align-items:center;gap:10px;margin:4px 0;">
+          <div style="flex:1;height:1px;background:var(--border)"></div>
+          <span style="font-size:12px;color:var(--text3)">o</span>
+          <div style="flex:1;height:1px;background:var(--border)"></div>
         </div>
+
+        <!-- Botón secundario: galería -->
+        <input type="file" id="file-gallery" accept="image/*" onchange="handleCapture(this)" style="display:none">
+        <button onclick="document.getElementById('file-gallery').click()" style="
+          width:100%;padding:14px;border-radius:12px;
+          border:1px solid var(--border);background:rgba(255,255,255,0.03);
+          color:var(--text2);font-family:Cinzel,serif;font-size:13px;
+          letter-spacing:1px;cursor:pointer;transition:all .2s;
+          display:flex;align-items:center;justify-content:center;gap:10px;
+        " onmouseover="this.style.borderColor='var(--gold-d)';this.style.color='var(--gold)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text2)'">
+          🖼 ELEGIR DE GALERÍA
+        </button>
       </div>
 
-      <div class="cam-controls">
-        <button class="btn-cam" onclick="startCamera()" id="btn-cam-start">📷 Activar</button>
-        <button class="btn-capture" id="btn-capture" onclick="captureAndAnalyze()" title="Capturar"></button>
-        <button class="btn-cam" onclick="stopCamera()">■ Detener</button>
+      <!-- Analizando overlay (fuera del frame) -->
+      <div id="analyze-status" style="display:none;flex-direction:column;align-items:center;gap:12px;padding:24px;">
+        <div class="spinner"></div>
+        <div style="font-family:Cinzel,serif;color:var(--gold);font-size:13px;letter-spacing:2px;">ANALIZANDO CARTA...</div>
+        <div style="font-size:12px;color:var(--text3)">Gemini está identificando la carta</div>
       </div>
 
-      <!-- Upload alternative -->
-      <div class="upload-area" onclick="document.getElementById('file-input').click()">
-        <input type="file" id="file-input" accept="image/*" onchange="analyzeFile(this)">
-        <div class="upload-icon">🖼</div>
-        <div class="upload-txt">Subir imagen de carta</div>
-        <div class="upload-sub">Alternativa a la cámara en vivo</div>
-      </div>
-
+      <!-- Resultado -->
       <div class="scan-card-result" id="scan-result" style="display:none">
         <div class="scan-res-title"><span class="pulse-dot"></span> Resultado del análisis</div>
         <div id="scan-result-inner"></div>
       </div>
 
+      <!-- Tips -->
       <div class="cam-tip">
-        <strong>Cómo usar el escáner:</strong><br>
-        Activa la cámara, centra la carta con buena iluminación y pulsa el botón. La IA identificará la carta y mostrará todos sus datos. También puedes subir una foto directamente.
+        <strong>Para mejores resultados:</strong><br>
+        • Coloca la carta sobre una superficie plana<br>
+        • Buena iluminación, sin reflejos en el plástico<br>
+        • Encuadra solo la carta, sin otras cartas alrededor<br>
+        • Cuanto más nítida la foto, mejor la detección
       </div>
+
+      <canvas id="canvas-el" style="display:none"></canvas>
     </div>
   </section>
 
@@ -766,40 +802,91 @@ loadStorage();
 // API FETCH — multi-source
 // ═══════════════════════════════
 async function loadCards(){
-  const cached = sessionStorage.getItem('lorcana_cards_cache');
+  useFallback();
+
+  // Check session cache
+  const cached = sessionStorage.getItem('lcj_v3');
   if(cached){
     try{
-      allCards = JSON.parse(cached);
-      filteredCards = [...allCards];
-      renderCards(true);
-      return;
+      const p = JSON.parse(cached);
+      if(p.length > 10){ allCards=p; filteredCards=[...allCards]; renderCards(true); return; }
     }catch(e){}
   }
 
-  // Try primary API
-  const apis = [
-    'https://api.lorcana-api.com/cards/all',
-    'https://lorcanajson.org/files/en/allCards.json'
+  // Try our own Vercel proxy first (avoids CORS, cached at edge)
+  const sources = [
+    '/api/cards',
+    'https://lorcanajson.org/files/en/allCards.json',
+    'https://api.lorcana-api.com/cards/all'
   ];
 
-  for(const url of apis){
+  for(const url of sources){
     try{
-      const res = await fetch(url, {signal: AbortSignal.timeout(8000)});
+      const res = await fetch(url, {signal: AbortSignal.timeout(15000)});
       if(!res.ok) continue;
       const data = await res.json();
-      allCards = Array.isArray(data) ? data : (data.cards||data.data||[]);
-      if(allCards.length > 10){
-        // normalize fields
-        allCards = allCards.map(normalizeCard);
+      if(data.error) continue;
+
+      let cards = [];
+      if(Array.isArray(data)) cards = data;
+      else if(data.cards && Array.isArray(data.cards)) cards = data.cards;
+      else {
+        Object.values(data).forEach(v=>{
+          if(Array.isArray(v)) cards.push(...v);
+          else if(v && Array.isArray(v.cards)) cards.push(...v.cards);
+        });
+      }
+
+      if(cards.length > 10){
+        const normalizer = url.includes('lorcana-api') ? normalizeCard : normalizeLJCard;
+        allCards = cards.map(normalizer);
         filteredCards = [...allCards];
-        try{ sessionStorage.setItem('lorcana_cards_cache', JSON.stringify(allCards)); }catch(e){}
+        try{ sessionStorage.setItem('lcj_v3', JSON.stringify(allCards)); }catch(e){}
         renderCards(true);
+        toast('Catalogo: ' + allCards.length + ' cartas cargadas');
         return;
       }
-    }catch(e){}
+    }catch(e){ console.log(url, e.message); }
   }
-  useFallback();
+
+  console.log('All sources failed, using demo cards');
 }
+
+
+function normalizeLJCard(c){
+  const abilities = [];
+  if(Array.isArray(c.abilities)){
+    c.abilities.forEach(ab=>{
+      const txt = ab.fullText||ab.effect||ab.text||ab.reminderText||'';
+      if(txt||ab.name) abilities.push({name:ab.name||ab.type||'',text:txt});
+    });
+  }
+  if(Array.isArray(c.keywordAbilities)){
+    c.keywordAbilities.forEach(kw=>{
+      if(typeof kw==='string') abilities.push({name:kw,text:''});
+      else if(kw&&kw.name) abilities.push({name:kw.name,text:kw.reminderText||''});
+    });
+  }
+  return {
+    id: String(c.id||c.culture_invariant_id||Math.random()),
+    name: c.name||'',
+    subtitle: c.subtitle||c.version||null,
+    cost: c.cost??null,
+    color: c.color||c.ink||'',
+    type: c.type||'',
+    strength: c.strength??null,
+    willpower: c.willpower??null,
+    lore: c.lore??null,
+    rarity: c.rarity||'',
+    inkwell: c.inkwell??c.inkable??false,
+    set: c.setName||c.set_name||(c.setCode?'Set '+c.setCode:'')||'',
+    set_num: c.number?String(c.number):'',
+    abilities,
+    flavor_text: c.flavorText||c.flavor_text||null,
+    images:{ full: c.images?.full||c.images?.large||c.image||'' }
+  };
+}
+
 
 function normalizeCard(c){
   return {
@@ -865,6 +952,9 @@ function cardHTML(c){
   const qty = collection[c.id]?.qty||0;
   const img = c.images?.full||'';
   const rarityClass = (c.rarity||'').replace(' ','-');
+  const qtyBtn = qty>0
+    ? `<span class="qty-add in-coll" onclick="event.stopPropagation();openCard('${escId(c.id)}')" title="${esc(c.name)} x${qty}">${qty}</span>`
+    : `<button class="qty-add" onclick="quickAdd('${escId(c.id)}',event)" title="Añadir a colección">+</button>`;
   return `<div class="card-item ink-${ink}${qty>0?' in-coll':''}" onclick="openCard('${escId(c.id)}')">
     <div class="card-img-wrap">
       ${img?`<img class="card-img" src="${img}" alt="${esc(c.name)}" loading="lazy" onerror="this.style.display='none';this.nextSibling.style.display='flex'">`:``}
@@ -881,9 +971,43 @@ function cardHTML(c){
           <span class="rarity-gem rarity-${rarityClass}">◆</span>
         </div>
         <div class="cost-circle">${c.cost??'?'}</div>
+        ${qtyBtn}
       </div>
     </div>
   </div>`;
+}
+
+function quickAdd(id, e){
+  if(e){ e.stopPropagation(); e.preventDefault(); }
+  const c = allCards.find(x=>x.id==id||String(x.id)===String(id));
+  if(!c) return;
+  const curr = collection[c.id]?.qty||0;
+  const newQty = curr+1;
+  collection[c.id] = {id:c.id, name:c.name, qty:newQty, ink:c.color, rarity:c.rarity, set:c.set};
+  saveStorage();
+  refreshQtyButton(c.id);
+  if(document.getElementById('tab-collection').classList.contains('active')) updateCollection();
+  toast(`${c.name} x${newQty} añadido a la colección`);
+}
+
+// Refresca el botón de cantidad de una carta en la cuadrícula (grid + colección)
+function refreshQtyButton(id){
+  const c = allCards.find(x=>x.id==id||String(x.id)===String(id));
+  if(!c) return;
+  const qty = collection[c.id]?.qty||0;
+  document.querySelectorAll('.card-item').forEach(el=>{
+    if(el.getAttribute('onclick')?.includes(escId(id))){
+      const btn = el.querySelector('.qty-add');
+      if(btn){
+        if(qty>0){
+          btn.outerHTML = `<span class="qty-add in-coll" onclick="event.stopPropagation();openCard('${escId(id)}')" title="${esc(c.name)} x${qty}">${qty}</span>`;
+        } else {
+          btn.outerHTML = `<button class="qty-add" onclick="quickAdd('${escId(id)}',event)" title="Añadir a colección">+</button>`;
+        }
+      }
+      el.classList.toggle('in-coll', qty>0);
+    }
+  });
 }
 
 function loadMore(){ renderCards(false); }
@@ -1011,13 +1135,7 @@ function changeQty(delta){
   }
   document.getElementById('m-qty').textContent = newQty;
   saveStorage();
-  // Update card-item in grid
-  document.querySelectorAll('.card-item').forEach(el=>{
-    if(el.getAttribute('onclick')?.includes(escId(currentCard.id))){
-      if(newQty>0) el.classList.add('in-coll');
-      else el.classList.remove('in-coll');
-    }
-  });
+  refreshQtyButton(currentCard.id);
   toast(newQty>0 ? `${currentCard.name} x${newQty} en colección` : `${currentCard.name} eliminado`);
 }
 
@@ -1028,9 +1146,28 @@ function addCardToDeckFromModal(){
   const deck = decks.find(d=>d.id===deckId);
   if(!deck) return;
   if(deck.cards.length>=60){ toast('El mazo ya tiene 60 cartas'); return; }
-  deck.cards.push({id:currentCard.id, name:currentCard.name, qty:1});
-  saveStorage();
-  toast(`${currentCard.name} añadido a ${deck.name}`);
+  const cardInk = currentCard.color||'';
+  const existing = deck.cards.find(c=>c.id===currentCard.id);
+  if(existing){
+    existing.qty = (existing.qty||1)+1;
+    if(deck.cards.reduce((s,c)=>s+(c.qty||1),0)>60){
+      existing.qty--;
+      toast('El mazo ya tiene 60 cartas');
+      return;
+    }
+    saveStorage();
+    toast(`${currentCard.name} x${existing.qty} en ${deck.name}`);
+  } else {
+    if(cardInk && !deck.inks.includes(cardInk) && deck.inks.length>=2){
+      toast('Mazo ya tiene 2 tintas; no se puede añadir '+cardInk);
+      return;
+    }
+    if(cardInk && !deck.inks.includes(cardInk)) deck.inks.push(cardInk);
+    deck.cards.push({id:currentCard.id, name:currentCard.name, qty:1, ink:cardInk});
+    saveStorage();
+    toast(`${currentCard.name} añadido a ${deck.name}`);
+  }
+  renderDecks();
 }
 
 // ═══════════════════════════════
@@ -1131,6 +1268,7 @@ function toggleDeckInk(el){
 function saveDeck(){
   const name = document.getElementById('deck-name-input').value.trim();
   if(!name){ toast('Escribe un nombre para el mazo'); return; }
+  if(selectedDeckInks.length>2){ toast('Máximo 2 tintas por mazo'); return; }
   decks.push({id:Date.now(),name,inks:selectedDeckInks,cards:[]});
   saveStorage();
   closeModal('deck-modal');
@@ -1186,9 +1324,18 @@ function removeDeckCard(deckId, idx, e){
   const deck = decks.find(d=>d.id===deckId);
   if(!deck) return;
   deck.cards.splice(idx,1);
+  deck.inks = recomputeDeckInks(deck);
   saveStorage();
   openDeckDetail(deckId);
   renderDecks();
+}
+
+function recomputeDeckInks(deck){
+  const inks = [];
+  (deck.cards||[]).forEach(c=>{
+    if(c.ink && !inks.includes(c.ink)) inks.push(c.ink);
+  });
+  return inks;
 }
 
 function deleteDeckConfirm(){
@@ -1212,77 +1359,113 @@ function exportDeck(){
 // ═══════════════════════════════
 // CAMERA SCANNER
 // ═══════════════════════════════
-async function startCamera(){
-  try{
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      video:{ facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:960} }
-    });
-    const v = document.getElementById('camera-video');
-    v.srcObject = cameraStream;
-    document.getElementById('scan-line').style.display='block';
-    document.getElementById('cam-hint').textContent='Centra la carta y pulsa capturar';
-    document.getElementById('btn-cam-start').textContent='📷 Activa';
-  }catch(e){
-    toast('No se pudo acceder a la cámara');
-  }
+function handleCapture(input){
+  const file = input.files[0];
+  if(!file) return;
+
+  // Show preview
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('preview-img').src = e.target.result;
+    document.getElementById('preview-wrap').style.display = 'block';
+    document.getElementById('capture-btns').style.display = 'none';
+    document.getElementById('scan-result').style.display = 'none';
+    // Auto-analyze
+    analyzeFromFile(file);
+  };
+  reader.readAsDataURL(file);
+  // Reset input so same file can be selected again
+  input.value = '';
 }
 
-function stopCamera(){
-  if(cameraStream){ cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; }
-  const v = document.getElementById('camera-video');
-  v.srcObject=null;
-  document.getElementById('scan-line').style.display='none';
-  document.getElementById('btn-cam-start').textContent='📷 Activar';
+function resetScanner(){
+  document.getElementById('preview-wrap').style.display = 'none';
+  document.getElementById('capture-btns').style.display = 'block';
+  document.getElementById('scan-result').style.display = 'none';
+  document.getElementById('analyze-status').style.display = 'none';
 }
 
-async function captureAndAnalyze(){
-  const v = document.getElementById('camera-video');
-  if(!cameraStream||!v.srcObject){ toast('Activa la cámara primero'); return; }
+async function analyzeFromFile(file){
+  document.getElementById('analyze-status').style.display = 'flex';
+  document.getElementById('scan-result').style.display = 'none';
+
+  // Resize image to max 1600px for faster upload keeping quality
+  const bitmap = await createImageBitmap(file);
   const canvas = document.getElementById('canvas-el');
-  canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-  canvas.getContext('2d').drawImage(v,0,0);
-  const b64 = canvas.toDataURL('image/jpeg',0.85).split(',')[1];
+  const MAX = 1600;
+  let w = bitmap.width, h = bitmap.height;
+  if(w > MAX || h > MAX){
+    const scale = Math.min(MAX/w, MAX/h);
+    w = Math.round(w*scale); h = Math.round(h*scale);
+  }
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h);
+  const b64 = canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+
+  document.getElementById('analyze-status').style.display = 'none';
   await analyzeImage(b64);
 }
+
 
 async function analyzeFile(input){
   const file = input.files[0];
   if(!file) return;
-  const reader = new FileReader();
-  reader.onload = async e => {
-    const b64 = e.target.result.split(',')[1];
-    await analyzeImage(b64);
-  };
-  reader.readAsDataURL(file);
+  await analyzeFromFile(file);
 }
 
 async function analyzeImage(b64){
-  document.getElementById('analyze-overlay').style.display='flex';
+  // show loading — works for both old overlay and new status div
+  const overlay = document.getElementById('analyze-overlay');
+  const status  = document.getElementById('analyze-status');
+  if(overlay) overlay.style.display='flex';
+  if(status)  status.style.display='flex';
   document.getElementById('scan-result').style.display='none';
 
   try{
-    const res = await fetch('https://api.anthropic.com/v1/messages',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        model:'claude-sonnet-4-20250514',
-        max_tokens:1000,
-        system:`Eres un experto en Disney Lorcana TCG. Al recibir imagen de una carta, identifícala y devuelve SOLO JSON (sin markdown, sin texto extra):
-{"found":true,"name":"string","subtitle":"string|null","cost":number,"color":"Amber|Amethyst|Emerald|Ruby|Sapphire|Steel","type":"Character|Action|Item|Location","strength":number|null,"willpower":number|null,"lore":number|null,"rarity":"Common|Uncommon|Rare|Super Rare|Legendary|Enchanted","inkwell":boolean,"set":"string","set_num":"string","abilities":[{"name":"string","text":"string"}],"flavor_text":"string|null","confidence":"high|medium|low"}
-Si no hay carta: {"found":false,"message":"string"}`,
-        messages:[{role:'user',content:[
-          {type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},
-          {type:'text',text:'Identifica esta carta de Lorcana.'}
-        ]}]
-      })
+    const res = await fetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageBase64: b64, mediaType: 'image/jpeg' }),
     });
     const data = await res.json();
-    const txt = (data.content||[]).map(b=>b.text||'').join('').replace(/```json?|```/g,'').trim();
+    if (!res.ok) throw new Error(data.error || 'Error del servidor');
+    // Debug: show raw if parse failed or result is null
+    if (!data.result) {
+      const rawText = data.raw || data.cleaned || JSON.stringify(data);
+      showScanResult(
+        '<b style="color:var(--gold)">Debug — respuesta raw de Gemini:</b><br><br>' +
+        '<code style="font-size:11px;word-break:break-all;white-space:pre-wrap">' + esc(rawText.slice(0, 800)) + '</code>',
+        false
+      );
+      return;
+    }
+    const txt = (data.result || '').trim();
 
-    document.getElementById('analyze-overlay').style.display='none';
+    if(overlay) overlay.style.display='none';
+    if(status)  status.style.display='none';
 
     try{
-      const r = JSON.parse(txt);
+      // Extract and sanitize JSON from response
+      let jsonStr = txt;
+      // Extract the JSON object
+      const jsonMatch = txt.match(/\{[\s\S]*\}/);
+      if(jsonMatch) jsonStr = jsonMatch[0];
+      // Fix smart/curly quotes that Gemini sometimes outputs
+      jsonStr = jsonStr
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/[\u2013\u2014]/g, '-')
+        .replace(/[\x00-\x09\x0B\x0C\x0E-\x1F]/g, ' ');
+
+      // Safe parse with fallback
+      let r;
+      try {
+        r = JSON.parse(jsonStr);
+      } catch(e1) {
+        // Last resort: try to eval-parse loosely
+        const safeJson = jsonStr.replace(/(['"])?([a-zA-Z0-9_]+)(['"])?:/g, '"$2":');
+        r = JSON.parse(safeJson);
+      }
       if(!r.found){ showScanResult(`⚠ ${r.message||'No se detectó carta'}`, false); return; }
 
       const ink = r.color||'';
@@ -1319,24 +1502,114 @@ Si no hay carta: {"found":false,"message":"string"}`,
 
       if(r.flavor_text) html+=`<div style="font-style:italic;font-size:12px;color:var(--text3);border-top:1px solid var(--border);padding-top:9px;margin-top:9px;line-height:1.6">"${esc(r.flavor_text)}"</div>`;
 
-      if(match){
-        html+=`<button onclick="openCard('${escId(match.id)}')" style="width:100%;margin-top:12px;padding:10px;background:rgba(201,168,76,0.12);border:1px solid var(--gold);border-radius:8px;color:var(--gold);font-family:Cinzel,serif;font-size:12px;letter-spacing:1px;cursor:pointer;transition:background .2s" onmouseover="this.style.background='rgba(201,168,76,0.22)'" onmouseout="this.style.background='rgba(201,168,76,0.12)'">VER EN CATÁLOGO →</button>`;
-      }
+      // Find all cards that match by name (flexible matching)
+      const searchName = (r.name||'').toLowerCase().trim();
+      const matches = allCards.filter(c => {
+        const cn = (c.name||'').toLowerCase().trim();
+        return cn === searchName || cn.includes(searchName) || searchName.includes(cn);
+      });
 
-      showScanResult(html, true);
+      if(matches.length === 1){
+        // Single match — show match button (user opens manually)
+        const matchCard = matches[0];
+        const existingQty = collection[matchCard.id]?.qty||0;
+        const addBtn = existingQty>0
+          ? `<span class="qty-add in-coll" style="width:100%;margin-top:10px;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);color:var(--text2);border-color:var(--border2);font-size:13px;cursor:default;display:flex;align-items:center;justify-content:center;gap:6px" title="Ya en colección x${existingQty}">✓ En colección x${existingQty}</span>`
+          : `<button class="qty-add" onclick="quickAddFromScan('${escId(matchCard.id)}',event)" style="width:100%;margin-top:10px;padding:8px;border-radius:8px;background:rgba(201,168,76,0.12);color:var(--gold);border:1px solid var(--gold);font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px" onmouseover="this.style.background='rgba(201,168,76,0.22)'" onmouseout="this.style.background='rgba(201,168,76,0.12)'">+ Añadir a colección</button>`;
+        html += buildMatchButtons(matches);
+        html += `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px">${addBtn}</div>`;
+        showScanResult(html, true);
+      } else if(matches.length > 1){
+        // Multiple versions — show selector
+        html += buildMatchButtons(matches);
+        showScanResult(html, true);
+      } else {
+        // No match in catalog — still show scanned data
+        html += `<div style="font-size:12px;color:var(--text3);margin-top:12px;padding:10px;border:1px dashed var(--border);border-radius:8px;text-align:center">
+          Carta detectada pero no encontrada en el catálogo local
+        </div>`;
+        showScanResult(html, true);
+      }
     }catch(pe){
-      showScanResult('Error al analizar. Asegúrate de que la carta esté bien iluminada.<br><small style="opacity:.5">'+esc(txt.slice(0,200))+'</small>', false);
+      // Show full raw response so we can debug
+      showScanResult(
+        '<b style="color:var(--gold)">Respuesta de la IA:</b><br><br>' +
+        esc(txt.slice(0, 500)) +
+        '<br><br><small style="opacity:.6">Si ves JSON aquí pero no se muestra la carta, es un bug de parseo. Cópialo y díselo al desarrollador.</small>',
+        false
+      );
     }
   }catch(err){
-    document.getElementById('analyze-overlay').style.display='none';
+    const ov = document.getElementById('analyze-overlay');
+    const st = document.getElementById('analyze-status');
+    if(ov) ov.style.display='none';
+    if(st) st.style.display='none';
     showScanResult('Error de conexión: '+esc(err.message), false);
   }
+
+function quickAddFromScan(id, e){
+  if(e){ e.stopPropagation(); e.preventDefault(); }
+  quickAdd(id, e);
+  const btn = e.currentTarget;
+  if(btn){
+    const c = allCards.find(x=>x.id==id||String(x.id)===String(id));
+    const qty = collection[c.id]?.qty||0;
+    btn.outerHTML = `<span class="qty-add in-coll" style="width:100%;margin-top:10px;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);color:var(--text2);border-color:var(--border2);font-size:13px;cursor:default;display:flex;align-items:center;justify-content:center;gap:6px" title="Ya en colección x${qty}">✓ En colección x${qty}</span>`;
+  }
+  toast('Carta añadida a la colección desde el escáner');
+}
+
+function buildMatchButtons(matches){
+  if(!matches.length) return '';
+  if(matches.length === 1){
+    const c = matches[0];
+    const ink = c.color || '';
+    const ic = INKS[ink] || {};
+    const img = c.images?.full || '';
+    return `
+      <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px">
+        <div style="font-size:10px;color:var(--text3);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px">Encontrada en el catálogo</div>
+        <div onclick="openCard('${escId(c.id)}')" style="display:flex;align-items:center;gap:12px;background:rgba(201,168,76,0.08);border:1px solid var(--gold-d);border-radius:10px;padding:10px;cursor:pointer;transition:background .2s" onmouseover="this.style.background='rgba(201,168,76,0.18)'" onmouseout="this.style.background='rgba(201,168,76,0.08)'">
+          ${img ? `<img src="${img}" style="width:44px;aspect-ratio:3/4;border-radius:5px;object-fit:cover;border:1px solid var(--border2)" onerror="this.style.display='none'">` : `<div style="width:44px;aspect-ratio:3/4;border-radius:5px;background:var(--ink3);display:flex;align-items:center;justify-content:center;font-size:18px">${INK_EMOJI[ink]||'✨'}</div>`}
+          <div style="flex:1;min-width:0">
+            <div style="font-family:Cinzel,serif;font-size:13px;color:var(--gold);margin-bottom:2px">${esc(c.name)}</div>
+            ${c.subtitle ? `<div style="font-size:11px;color:var(--text3);font-style:italic">${esc(c.subtitle)}</div>` : ''}
+            <div style="font-size:11px;color:var(--text2);margin-top:3px">${c.set||''}</div>
+          </div>
+          <div style="color:var(--gold);font-size:18px">›</div>
+        </div>
+      </div>`;
+  }
+  // Multiple versions
+  return `
+    <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px">
+      <div style="font-size:10px;color:var(--text3);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px">${matches.length} versiones encontradas — selecciona una</div>
+      <div style="display:flex;flex-direction:column;gap:7px">
+        ${matches.map(c => {
+          const ink = c.color || '';
+          const ic = INKS[ink] || {};
+          const img = c.images?.full || '';
+          return `<div onclick="openCard('${escId(c.id)}')" style="display:flex;align-items:center;gap:12px;background:rgba(201,168,76,0.05);border:1px solid var(--border);border-radius:10px;padding:10px;cursor:pointer;transition:all .2s" onmouseover="this.style.background='rgba(201,168,76,0.15)';this.style.borderColor='var(--gold-d)'" onmouseout="this.style.background='rgba(201,168,76,0.05)';this.style.borderColor='var(--border)'">
+            ${img ? `<img src="${img}" style="width:40px;aspect-ratio:3/4;border-radius:5px;object-fit:cover;border:1px solid var(--border2)" onerror="this.style.display='none'">` : `<div style="width:40px;aspect-ratio:3/4;border-radius:5px;background:var(--ink3);display:flex;align-items:center;justify-content:center;font-size:16px">${INK_EMOJI[ink]||'✨'}</div>`}
+            <div style="flex:1;min-width:0">
+              <div style="font-family:Cinzel,serif;font-size:12px;color:var(--gold)">${esc(c.name)}</div>
+              ${c.subtitle ? `<div style="font-size:10px;color:var(--text3);font-style:italic">${esc(c.subtitle)}</div>` : ''}
+              <div style="font-size:10px;color:var(--text2);margin-top:2px">${c.set||''} ${c.set_num ? '#'+c.set_num : ''}</div>
+            </div>
+            <div style="color:var(--text3);font-size:16px">›</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
 }
 
 function showScanResult(html, isCard){
   const el = document.getElementById('scan-result-inner');
-  el.innerHTML = isCard ? html : `<div style="color:var(--text3);font-size:13px">${html}</div>`;
-  document.getElementById('scan-result').style.display='block';
+  el.innerHTML = isCard ? html : `<div style="color:var(--text2);font-size:13px;line-height:1.7">${html}</div>`;
+  const box = document.getElementById('scan-result');
+  box.style.display='block';
+  // scroll into view
+  setTimeout(()=> box.scrollIntoView({behavior:'smooth', block:'start'}), 100);
 }
 
 // ═══════════════════════════════
@@ -1519,6 +1792,7 @@ function generateFallbackCards(){
 // INIT
 // ═══════════════════════════════
 loadCards();
+}
 </script>
 </body>
 </html>
